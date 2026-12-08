@@ -1,0 +1,106 @@
+[package]
+name = "zero_to_candle"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+candle-core = "0.11"
+candle-nn = "0.11"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+
+# Candle is unusably slow unoptimized, so dependencies are always optimized.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+
+[[bin]]
+name = "lesson01"
+path = "lessons/lesson01.rs"
+
+[[bin]]
+name = "lesson02"
+path = "lessons/lesson02.rs"
+
+[[bin]]
+name = "lesson03"
+path = "lessons/lesson03.rs"
+
+[[bin]]
+name = "lesson04"
+path = "lessons/lesson04.rs"
+
+[[bin]]
+name = "lesson05"
+path = "lessons/lesson05.rs"
+
+[[bin]]
+name = "lesson06"
+path = "lessons/lesson06.rs"
+
+[[bin]]
+name = "lesson07"
+path = "lessons/lesson07.rs"
+
+[[bin]]
+name = "lesson08"
+path = "lessons/lesson08.rs"
+
+[[bin]]
+name = "lesson09"
+path = "lessons/lesson09.rs"
+
+[[bin]]
+name = "lesson10"
+path = "lessons/lesson10.rs"
+
+[[bin]]
+name = "solution01"
+path = "solutions/lesson01.rs"
+
+[[bin]]
+name = "solution02"
+path = "solutions/lesson02.rs"
+
+[[bin]]
+name = "solution03"
+path = "solutions/lesson03.rs"
+
+[[bin]]
+name = "solution04"
+path = "solutions/lesson04.rs"
+
+[[bin]]
+name = "solution05"
+path = "solutions/lesson05.rs"
+
+[[bin]]
+name = "solution06"
+path = "solutions/lesson06.rs"
+
+[[bin]]
+name = "solution07"
+path = "solutions/lesson07.rs"
+
+[[bin]]
+name = "solution08"
+path = "solutions/lesson08.rs"
+
+[[bin]]
+name = "solution09"
+path = "solutions/lesson09.rs"
+
+[[bin]]
+name = "solution10"
+path = "solutions/lesson10.rs"
+
+# Browser build: cargo build --lib --target wasm32-unknown-unknown
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+tokenizers = { version = "0.23", default-features = false, features = ["unstable_wasm"] }
+
+[dev-dependencies]
+candle-transformers = "0.11"

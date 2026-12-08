@@ -1,0 +1,218 @@
+# One block per frame: "## <frame>" then the spoken text.
+# s = slide page of slides.pdf, f = page of video frames.pdf.
+
+## s01
+From zero to Candle, in ten easy steps. In the next minutes we run a real language model in Rust, and we write every inference step ourselves, one small step at a time.
+
+## s02
+Here is the idea of the workshop. The whole model already works, built from ready-made Candle parts. We call them black boxes. In each lesson you replace exactly one of them with your own code, one to three lines. On the right you see lesson three: the method rms norm is still empty.
+
+## s03
+How do you know your step is right? You download the model once, then run the lesson. The program writes a short story twice, once with the reference and once with your code. If both texts are identical, your step is right.
+
+## f01
+This is what you see before you fill the gap. The reference story is printed, and then the program stops with the message: not yet implemented, lesson three.
+
+## f02
+And this is after. Your version writes exactly the same story as the reference, and the program says: identical, well done.
+
+## s04
+Before we start, a word on the pictures. All numbers are drawn as boxes. One box holds 64 numbers. So a vector of 576 numbers is a row of 9 boxes. A matrix is a grid of boxes, and a tensor with nine heads is drawn as nine separate slices. Along the token axis, one box is one token.
+
+## s05
+The colour of a box tells you the element type. Blue is f32, every number we compute with. Red is bf16, the weights as they are stored in the file. Green is u32, the token ids. Grey is everything else: bytes, lengths, counters and config values.
+
+## s06
+We start with text. A string in Rust is simply a row of bytes, as long as it needs to be. Our prompt, once upon a time, is 16 bytes. Every character here is plain ASCII, so it takes exactly one byte.
+
+## s07
+But a character is not always one byte. A Rust char is a Unicode code point, and UTF-8 stores it in one to four bytes. The letter e takes one byte, the u with umlaut takes two, and the euro sign takes three.
+
+## s08
+Now the numbers. An f32 has 32 bits: one sign bit, eight exponent bits and 23 fraction bits. This is the very first weight of the token once. Look at the end: the last 16 bits are all zero. Why is that?
+
+## s09
+Because the file stores only the top 16 bits. That format is called bf16. It has the same range as f32, just fewer digits. When we load the model, we append 16 zero bits, and get the f32 back, exactly.
+
+## s10
+Integers appear too. Bytes of text are u8. Token ids are u32, from 0 to 49151. Lengths and loop counters like seq, layer and step are usize. The header length in the file is a u64, and two config values are f64.
+
+## s11
+And what is a tensor? It is one flat buffer of numbers, plus a shape. The elements lie row by row. In a two by three tensor, element i, j sits at position i times three plus j.
+
+## s12
+The download has three files. The first is config dot json. It describes the architecture: 576 numbers per token, 30 layers, 9 attention heads, 3 key value heads, 1536 numbers in the feed forward layer, and a vocabulary of 49152 pieces.
+
+## s13
+The second file is tokenizer dot json. The vocab maps every piece of text to its id. The merges say which two pieces glue together, and in which order.
+
+## s14
+The third file holds the weights: model dot safetensors. It has three parts. First 8 bytes with the header length. Then a JSON header with the name, type and shape of every tensor. Then the numbers themselves, more than 134 million of them, two bytes each.
+
+## s15
+What is inside? One block holds nine tensors: two norm vectors, the four attention matrices q, k, v and o, and the three feed forward matrices gate, up and down. The file holds 30 such blocks. Same shapes, different numbers.
+
+## s16
+And there is one big lookup table: the embedding. It has one row of 576 numbers for every one of the 49152 token ids. It is so tall that we fold it into twelve columns. On the right you see how the 134 million numbers split up: most of them sit in the feed forward layers.
+
+## s17
+Here is the map of the whole model. Tokenize and embed happen once at the start. Then the block in the middle runs 30 times: norm, q k v, rope, scores and softmax, add the result back, then norm, feed forward, and add back again. At the end comes one more norm and the logits. And for every new token, the whole pass runs again.
+
+## s18
+Lesson one: text to token ids. The model never sees letters. Text becomes row numbers in a vocabulary of 49152 pieces. The black box is the tokenizer's encode function.
+
+## s19
+Our 16 bytes are cut into four pieces: once, upon, a, and time. Each piece is a string of its own length. Notice the small mark in front of upon: a leading space belongs to the piece. Each piece then becomes one id, a u32.
+
+## f03
+Here is the gap in lesson one. The function tokenize gets the tokenizer and the text, and must return the ids.
+
+## f04
+The solution: call encode, without special tokens, and return the ids as a vector of u32.
+
+## s20
+Lesson two: embedding lookup. Each id picks one learned row of a table. Nothing is computed here, rows are only copied.
+
+## s21
+On the left, our four ids. In the middle the lookup table, 49152 rows of 576 numbers, folded into columns. The grey marks show where our four rows sit. On the right, the result x: four rows, one per token, 576 numbers each.
+
+## s22
+These are real numbers from the model: the first 24 of 576 numbers in each of our four rows. White means low, blue means high.
+
+## f05
+The gap in lesson two: pick one row of the embedding table for every id.
+
+## f06
+One line does it: index select on dimension zero.
+
+## s23
+Lesson three: RMS norm. Before every sublayer, every token vector is scaled to a common size, 61 times per pass. Divide by the root mean square, then multiply by a learned weight.
+
+## s24
+In boxes: x is four by 576. The root mean square is one number per token, so four dots. Divide, multiply by the weight vector of 576, and y has the same shape as x.
+
+## s25
+Here is the real data for the token time. The first row is x, with a root mean square of 0.121. The second row is divided by it, so the root mean square is now one. The last row is multiplied by the learned weight.
+
+## f07
+The gap in lesson three: compute the root mean square per row, divide, and multiply by the weight.
+
+## f08
+Square, take the mean over the last dimension, add epsilon, take the square root. Then divide and multiply, with broadcasting.
+
+## s26
+Lesson four: projections and heads. One matrix multiply, then we cut the result into heads of 64 numbers.
+
+## s27
+x, four by 576, times the transposed query matrix, 576 by 576, gives q, again four by 576. Then we cut it into nine heads of 64 numbers each. No loop is needed, just a reshape.
+
+## s28
+Keys work the same, but with a smaller matrix: only three heads. Values are made the same way. Nine query heads share three key value heads.
+
+## f09
+The gap in lesson four: project, split the last dimension into heads, and move the heads to the front.
+
+## f10
+A linear layer, a reshape into seq, heads and the rest, and a transpose of the first two dimensions.
+
+## s29
+Lesson five: rope, rotary position embedding. Attention alone does not know the order of tokens. Rope rotates pairs of numbers by an angle that grows with the position. It is the rotation matrix from school.
+
+## s30
+Each head of q is split into two halves, x1 and x2. Together with the cosine and sine tables, every pair is rotated. The shape stays the same. The same happens for k.
+
+## s31
+Here you see one pair at positions zero to four. The first pair turns fast, one radian per step. The fifth pair turns much slower. Each pair has its own speed.
+
+## f11
+The gap in lesson five. The two halves are already there. Rotate them, and glue them back together.
+
+## f12
+Two lines for the rotation: x1 cos minus x2 sin, and x1 sin plus x2 cos. Then concatenate the two halves.
+
+## s32
+Lesson six: scores and causal mask. Every query is compared with every key. And no token may look into the future.
+
+## s33
+q has nine heads of four by 64. The transposed keys have nine heads of 64 by four. The product gives nine score matrices, four by four. Then we add the mask: zero where a token may look, minus infinity in the future, drawn in grey.
+
+## s34
+These are real scores from layer 16, head zero, for a longer prompt of 13 tokens. Each row is the token that asks, each column the token that answers. The grey triangle is the masked future.
+
+## f13
+The gap in lesson six. The scale is already there: the square root of 64.
+
+## f14
+q times k transposed, divided by the scale. Then add the causal mask.
+
+## s35
+Lesson seven: softmax. Scores become weights that are positive and sum to one. Subtracting the maximum first changes nothing, but keeps the numbers small.
+
+## s36
+The weights, nine heads of four by four, times the values, nine heads of four by 64, give the output: again nine heads of four by 64.
+
+## s37
+Then we merge the nine heads back into one matrix of four by 576, and multiply by one more matrix, the output projection.
+
+## s38
+The same head after softmax. Every row now sums to one, and you can see what this head does: every token looks at the token right before it.
+
+## f15
+The gap in lesson seven: a stable exponential, then normalize each row.
+
+## f16
+Subtract the row maximum and take the exponential. Then divide by the row sum.
+
+## s39
+Lesson eight: the feed forward network. Every token is processed on its own: up, gate and down. Most of the model's weights live here.
+
+## s40
+x times the gate matrix gives gate, four by 1536. x times the up matrix gives up, of the same size. The vectors get almost three times wider.
+
+## s41
+The gate goes through silu, a soft switch, and multiplies up, number by number. You can see the silu curve on the right.
+
+## s42
+Then the down matrix brings everything back to four by 576.
+
+## f17
+The gap in lesson eight: gate and up are already computed. Apply silu to the gate, multiply by up, and project down.
+
+## f18
+Silu is the gate divided by one plus e to the minus gate. Multiply by up, and one more linear layer.
+
+## s43
+Lesson nine: the transformer block. Normalize, apply, and add the result back. Thirty times.
+
+## s44
+On the left, the 30 layers, one after the other. Layer 16 is opened up on the right. The thick line is the residual stream, x. The attention branch and the feed forward branch each start with a norm, and only add their result to the stream.
+
+## f19
+The gap in lesson nine: two residual updates.
+
+## f20
+x plus attention of the normalized x. Then x plus the feed forward of the normalized x.
+
+## s45
+Lesson ten: logits and the next token. The last position scores every entry of the vocabulary. We take the best.
+
+## s46
+The last row of x, 576 numbers, times the transposed lookup table gives 49152 scores, the logits. It is the same table as in lesson two: the weights are tied. The best score becomes the next id.
+
+## s47
+After once upon a time, the comma wins with 76 percent, followed by in, with 17 percent. Greedy decoding takes the comma, id 28. Then the whole model runs again with one more token.
+
+## f21
+The gap in lesson ten: compute the logits, then find the index of the largest.
+
+## f22
+A linear layer with the output matrix, then arg max, and convert the result to a u32.
+
+## s48
+Which other models run with the same ten steps? The other small SmolLM models, TinyLlama, and Llama 3.2 with one billion parameters. Some need only a small change in the loader, for example to read several weight files.
+
+## s49
+Others need a changed step. Qwen 2.5 adds biases to the projections. Qwen 3 adds extra norms. Others skip rope in some layers or fuse q, k and v into one matrix.
+
+## s50
+What did we leave out? A KV cache, so that only the new token is computed. Sampling instead of always taking the best. Smaller number formats. And other hardware, including the browser, through WebAssembly. The code is on GitHub. Thank you, and have fun with Candle.
